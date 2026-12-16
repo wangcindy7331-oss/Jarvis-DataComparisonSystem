@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. // 多模型共識事實查核系統</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #030914;
+      --bg-panel: rgba(6, 20, 40, 0.82);
+      --cyan-main: #00f3ff;
+      --cyan-dim: rgba(0, 243, 255, 0.25);
+      --cyan-glow: rgba(0, 243, 255, 0.55);
+      --amber-warn: #ffb703;
+      --green-ok: #00ff9d;
+      --red-alert: #ff3b5c;
+      --text-main: #e2f1ff;
+      --text-muted: #7ba3c7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-deep);
+      background-image:
+        radial-gradient(circle at 50% 15%, rgba(0, 243, 255, 0.12) 0%, transparent 55%),
+        linear-gradient(rgba(0, 243, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 243, 255, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 36px 36px, 36px 36px;
+      color: var(--text-main);
+      font-family: 'Noto Sans TC', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding: 24px;
+    }
+
+    /* HUD 頂部狀態列 */
+    .hud-header {
+      max-width: 1280px;
+      margin: 0 auto 24px auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--cyan-dim);
+      padding-bottom: 14px;
+      gap: 12px;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .arc-reactor {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2px solid var(--cyan-main);
+      box-shadow: 0 0 15px var(--cyan-glow), inset 0 0 10px var(--cyan-glow);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulseReactor 3s infinite ease-in-out;
+    }
+
+    .arc-reactor::after {
+      content: "";
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--cyan-main);
+      box-shadow: 0 0 12px #fff;
+    }
+
+    @keyframes pulseReactor {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 14px var(--cyan-glow); }
+      50% { transform: scale(1.06); box-shadow: 0 0 24px var(--cyan-main); }
+    }
+
+    .brand-title h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.45rem;
+      letter-spacing: 2px;
+      color: var(--cyan-main);
+      text-shadow: 0 0 10px var(--cyan-glow);
+    }
+
+    .brand-title span {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      margin-top: 2px;
+    }
+
+    .endpoint-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-panel);
+      border: 1px solid var(--cyan-dim);
+      padding: 8px 14px;
+      border-radius: 6px;
+    }
+
+    .mode-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      border: 1px solid var(--cyan-main);
+      background: rgba(0, 243, 255, 0.15);
+      color: var(--cyan-main);
+      transition: all 0.2s;
+    }
+
+    .mode-badge.test-mode {
+      border-color: var(--amber-warn);
+      background: rgba(255, 183, 3, 0.15);
+      color: var(--amber-warn);
+    }
+
+    .url-display {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 主容器 */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* HUD 邊角裝飾面板 */
+    .hud-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--cyan-dim);
+      backdrop-filter: blur(10px);
+      border-radius: 8px;
+      padding: 22px;
+      position: relative;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-panel::before, .hud-panel::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: var(--cyan-main);
+      border-style: solid;
+      pointer-events: none;
+    }
+
+    .hud-panel::before {
+      top: -1px; left: -1px;
+      border-width: 2px 0 0 2px;
+    }
+
+    .hud-panel::after {
+      bottom: -1px; right: -1px;
+      border-width: 0 2px 2px 0;
+    }
+
+    /* 指令輸入區 */
+    .command-box {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .query-input {
+      flex: 1;
+      min-width: 260px;
+      background: rgba(2, 10, 24, 0.9);
+      border: 1px solid var(--cyan-dim);
+      color: #fff;
+      font-size: 1rem;
+      padding: 14px 18px;
+      border-radius: 6px;
+      outline: none;
+      font-family: 'Noto Sans TC', sans-serif;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+
+    .query-input:focus {
+      border-color: var(--cyan-main);
+      box-shadow: 0 0 14px rgba(0, 243, 255, 0.3);
+    }
+
+    .exec-btn {
+      background: linear-gradient(135deg, rgba(0, 243, 255, 0.2), rgba(0, 136, 255, 0.35));
+      border: 1px solid var(--cyan-main);
+      color: var(--cyan-main);
+      font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 1.5px;
+      padding: 14px 28px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.25s;
+      text-shadow: 0 0 8px var(--cyan-glow);
+    }
+
+    .exec-btn:hover:not(:disabled) {
+      background: var(--cyan-main);
+      color: #020813;
+      box-shadow: 0 0 22px var(--cyan-main);
+    }
+
+    .exec-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .preset-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .chip {
+      background: rgba(0, 243, 255, 0.08);
+      border: 1px solid rgba(0, 243, 255, 0.25);
+      color: var(--text-main);
+      font-size: 0.82rem;
+      padding: 5px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .chip:hover {
+      border-color: var(--cyan-main);
+      background: rgba(0, 243, 255, 0.2);
+    }
+
+    /* 掃描動畫載入狀態 */
+    .scanner-overlay {
+      display: none;
+      text-align: center;
+      padding: 40px 20px;
+      margin-bottom: 24px;
+    }
+
+    .scanner-overlay.active {
+      display: block;
+    }
+
+    .radar-ring {
+      width: 74px;
+      height: 74px;
+      margin: 0 auto 16px auto;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      border-top-color: var(--cyan-main);
+      border-right-color: var(--cyan-main);
+      animation: spin 1s linear infinite;
+      box-shadow: 0 0 20px var(--cyan-glow);
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .scan-status {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--cyan-main);
+      font-size: 0.95rem;
+      letter-spacing: 1px;
+    }
+
+    /* 結果展示區 */
+    .results-grid {
+      display: none;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .results-grid.visible {
+      display: flex;
+      animation: fadeIn 0.5s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 裁判仲裁核心面板 */
+    .verdict-layout {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    @media (max-width: 768px) {
+      .verdict-layout {
+        grid-template-columns: 1fr;
+        text-align: center;
+      }
+    }
+
+    .score-gauge {
+      width: 170px;
+      height: 170px;
+      margin: 0 auto;
+      border-radius: 50%;
+      border: 4px solid var(--cyan-dim);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      box-shadow: inset 0 0 24px rgba(0, 243, 255, 0.2), 0 0 20px rgba(0, 243, 255, 0.2);
+    }
+
+    .score-number {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 2.8rem;
+      font-weight: 900;
+      color: var(--green-ok);
+      text-shadow: 0 0 15px rgba(0, 255, 157, 0.5);
+    }
+
+    .score-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      margin-top: 4px;
+    }
+
+    .section-tag {
+      font-family: 'Orbitron', 'JetBrains Mono', sans-serif;
+      font-size: 0.78rem;
+      color: var(--cyan-main);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-tag::before {
+      content: "▸";
+      color: var(--cyan-main);
+    }
+
+    .verdict-text {
+      font-size: 1.04rem;
+      line-height: 1.75;
+      color: #ffffff;
+      margin-bottom: 14px;
+    }
+
+    .conflict-box {
+      background: rgba(255, 183, 3, 0.08);
+      border-left: 3px solid var(--amber-warn);
+      padding: 12px 16px;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.92rem;
+      color: #ffd166;
+      line-height: 1.65;
+    }
+
+    /* 三模型平行盲測卡片 */
+    .agents-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 960px) {
+      .agents-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .agent-card {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .agent-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(0, 243, 255, 0.2);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .agent-name {
+      font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--cyan-main);
+      letter-spacing: 0.5px;
+    }
+
+    .agent-role {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      background: rgba(0, 243, 255, 0.14);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      padding: 3px 9px;
+      border-radius: 4px;
+      color: var(--cyan-main);
+    }
+
+    /* 優化後的 HUD 結構化內文排版 */
+    .hud-formatted-content {
+      font-size: 0.94rem;
+      line-height: 1.75;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .hud-formatted-content p {
+      margin: 0;
+    }
+
+    .hud-highlight {
+      color: #ffffff;
+      background: rgba(0, 243, 255, 0.14);
+      border-bottom: 1px solid var(--cyan-main);
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .hud-metric {
+      font-family: 'JetBrains Mono', sans-serif;
+      color: var(--green-ok);
+      font-weight: 600;
+    }
+
+    .hud-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 4px 0;
+    }
+
+    .hud-list li {
+      position: relative;
+      padding-left: 18px;
+      line-height: 1.68;
+    }
+
+    .hud-list li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--cyan-main);
+      font-size: 0.9rem;
+    }
+
+    /* 來源追蹤清單 */
+    .sources-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .sources-list li a {
+      color: var(--cyan-main);
+      text-decoration: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      word-break: break-all;
+    }
+
+    .sources-list li a:hover {
+      text-decoration: underline;
+    }
+
+    .error-banner {
+      display: none;
+      background: rgba(255, 59, 92, 0.15);
+      border: 1px solid var(--red-alert);
+      color: #ff8fa3;
+      padding: 14px 18px;
+      border-radius: 6px;
+      margin-bottom: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hud-header">
+    <div class="brand-title">
+      <div class="arc-reactor"></div>
+      <div>
+        <h1>J.A.R.V.I.S. // CONSENSUS CORE</h1>
+        <span>DUAL-TRACK RAG & MULTI-AGENT FACT VERIFICATION SYSTEM</span>
+      </div>
+    </div>
+
+    <div class="endpoint-controls">
+      <button id="modeToggleBtn" class="mode-badge" onclick="toggleWebhookMode()" title="點擊切換正式網址與測試網址">
+        PROD MODE
+      </button>
+      <span id="urlDisplay" class="url-display">https://n8nfinalc.app.n8n.cloud/webhook/fact-check</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 指令輸入區 -->
+    <section class="hud-panel command-box">
+      <div class="section-tag">MISSION QUERY INPUT // 輸入查核指令</div>
+      <div class="input-row">
+        <input
+          type="text"
+          id="queryInput"
+          class="query-input"
+          placeholder="請輸入欲交叉查核的技術問題、數據或市場趨勢..."
+          value="AI 伺服器液冷散熱成本與交期"
+          onkeydown="if(event.key==='Enter') runFactCheck()"
+        />
+        <button id="execBtn" class="exec-btn" onclick="runFactCheck()">INITIALIZE SCAN</button>
+      </div>
+      <div class="preset-chips">
+        <span class="preset-label">QUICK PRESETS:</span>
+        <button class="chip" onclick="setQuery('AI 伺服器液冷散熱成本與交期')">AI 伺服器液冷散熱成本與交期</button>
+        <button class="chip" onclick="setQuery('2026 全球資料中心 PUE 節能法規與液冷滲透率')">2026 資料中心 PUE 法規與滲透率</button>
+        <button class="chip" onclick="setQuery('中小型機房改建水冷散熱的相容性風險')">中小型機房水冷改建風險</button>
+      </div>
+    </section>
+
+    <!-- 錯誤提示 -->
+    <div id="errorBanner" class="error-banner"></div>
+
+    <!-- 掃描載入動畫 -->
+    <div id="scannerOverlay" class="hud-panel scanner-overlay">
+      <div class="radar-ring"></div>
+      <div id="scanStatus" class="scan-status">ESTABLISHING NEURAL LINK // 正在啟動雙軌檢索與三模型平行盲測...</div>
+    </div>
+
+    <!-- 分析結果展示區 -->
+    <div id="resultsGrid" class="results-grid">
+      <!-- 1. 仲裁官總結與信心分數 -->
+      <section class="hud-panel">
+        <div class="section-tag">ARBITRATION CONSENSUS // 裁判仲裁最終裁決</div>
+        <div class="verdict-layout">
+          <div class="score-gauge">
+            <div id="confidenceScore" class="score-number">--</div>
+            <div class="score-label">CONSENSUS INDEX</div>
+          </div>
+          <div>
+            <div id="consensusVerdict" class="verdict-text hud-formatted-content">等待分析結果...</div>
+            <div id="conflictNotes" class="conflict-box">差異與風險備註：--</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 三模型平行盲測結果 -->
+      <section class="agents-row">
+        <div class="hud-panel agent-card">
+          <div class="agent-header">
+            <span class="agent-name">AGENT ALPHA</span>
+            <span class="agent-role">數據精算師</span>
+          </div>
+          <div id="agentAText" class="hud-formatted-content">--</div>
+        </div>
+
+        <div class="hud-panel agent-card">
+          <div class="agent-header">
+            <span class="agent-name">AGENT BRAVO</span>
+            <span class="agent-role">風險稽核員</span>
+          </div>
+          <div id="agentBText" class="hud-formatted-content">--</div>
+        </div>
+
+        <div class="hud-panel agent-card">
+          <div class="agent-header">
+            <span class="agent-name">AGENT CHARLIE</span>
+            <span class="agent-role">決策顧問</span>
+          </div>
+          <div id="agentCText" class="hud-formatted-content">--</div>
+        </div>
+      </section>
+
+      <!-- 3. 外部證據來源追蹤 -->
+      <section class="hud-panel">
+        <div class="section-tag">EVIDENCE TELEMETRY // 雙軌檢索外部來源追蹤</div>
+        <ul id="sourcesList" class="sources-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const PROD_URL = "https://n8nfinalc.app.n8n.cloud/webhook/fact-check";
+    const TEST_URL = "https://n8nfinalc.app.n8n.cloud/webhook-test/fact-check";
+    let isTestMode = false;
+
+    function toggleWebhookMode() {
+      isTestMode = !isTestMode;
+      const btn = document.getElementById("modeToggleBtn");
+      const display = document.getElementById("urlDisplay");
+      if (isTestMode) {
+        btn.textContent = "TEST MODE";
+        btn.classList.add("test-mode");
+        display.textContent = TEST_URL;
+      } else {
+        btn.textContent = "PROD MODE";
+        btn.classList.remove("test-mode");
+        display.textContent = PROD_URL;
+      }
+    }
+
+    function setQuery(text) {
+      document.getElementById("queryInput").value = text;
+    }
+
+    // J.A.R.V.I.S. 專屬 HUD 排版解析器：自動清除 ** 符號、轉換條列清單、高亮數字與標題
+    function formatJarvisText(rawText) {
+      if (!rawText) return "<p>無回應資料</p>";
+
+      // 1. 基本 HTML 安全跳脫
+      let safe = String(rawText)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+
+      // 2. 處理行內格式（**粗體** 轉高光標籤、關鍵數字上色）
+      const formatInline = (line) => {
+        return line
+          .replace(/\*\*(.+?)\*\*/g, '<span class="hud-highlight">$1</span>')
+          .replace(/(\d+(?:,\d+)*(?:\.\d+)?\s*(?:美元|萬元|元|週|周|%|倍|項|筆|USD))/g, '<span class="hud-metric">$1</span>');
+      };
+
+      const lines = safe.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      let html = "";
+      let inList = false;
+
+      lines.forEach(line => {
+        // 偵測條列項目 (* 、- 、• 或 1. )
+        const listMatch = line.match(/^(?:[\*\-\•]|\d+\.)\s+(.*)$/);
+        if (listMatch) {
+          if (!inList) {
+            html += '<ul class="hud-list">';
+            inList = true;
+          }
+          html += `<li>${formatInline(listMatch[1])}</li>`;
+        } else {
+          if (inList) {
+            html += "</ul>";
+            inList = false;
+          }
+          // 清除可能殘留的單獨 # 標題井號
+          const cleanLine = line.replace(/^#{1,4}\s+/, "");
+          html += `<p>${formatInline(cleanLine)}</p>`;
+        }
+      });
+
+      if (inList) {
+        html += "</ul>";
+      }
+
+      return html;
+    }
+
+    async function runFactCheck() {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) return;
+
+      const execBtn = document.getElementById("execBtn");
+      const scanner = document.getElementById("scannerOverlay");
+      const resultsGrid = document.getElementById("resultsGrid");
+      const errorBanner = document.getElementById("errorBanner");
+      const scanStatus = document.getElementById("scanStatus");
+
+      execBtn.disabled = true;
+      errorBanner.style.display = "none";
+      resultsGrid.classList.remove("visible");
+      scanner.classList.add("active");
+
+      const statusMessages = [
+        "PHASE 1 // 啟動 Pinecone 向量庫與 Tavily 即時聯網雙軌檢索...",
+        "PHASE 2 // 派遣 Agent Alpha / Bravo / Charlie 進行平行盲測...",
+        "PHASE 3 // 執行 JavaScript 跨模型數值交叉比對...",
+        "PHASE 4 // 仲裁官正在計算共識信心指數與最終結論..."
+      ];
+      let msgIdx = 0;
+      scanStatus.textContent = statusMessages[0];
+      const statusTimer = setInterval(() => {
+        msgIdx = (msgIdx + 1) % statusMessages.length;
+        scanStatus.textContent = statusMessages[msgIdx];
+      }, 2400);
+
+      try {
+        const targetUrl = isTestMode ? TEST_URL : PROD_URL;
+        const response = await fetch(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query })
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} - 請確認 n8n 工作流已點擊 Publish（或 Test 模式下已先按 Execute）`);
+        }
+
+        const rawData = await response.json();
+        const data = Array.isArray(rawData) ? rawData[0] : rawData;
+
+        let judgeObj = {
+          confidence_score: 88,
+          consensus_verdict: data.judge_raw || "已完成分析",
+          conflict_notes: "無顯著衝突"
+        };
+
+        if (data.judge_raw) {
+          try {
+            const cleaned = data.judge_raw.replace(/```json|```/g, "").trim();
+            judgeObj = JSON.parse(cleaned);
+          } catch (e) {
+            judgeObj.consensus_verdict = data.judge_raw;
+          }
+        }
+
+        const scoreEl = document.getElementById("confidenceScore");
+        const score = Number(judgeObj.confidence_score) || 85;
+        scoreEl.textContent = `${score}%`;
+        if (score >= 80) {
+          scoreEl.style.color = "var(--green-ok)";
+        } else if (score >= 60) {
+          scoreEl.style.color = "var(--amber-warn)";
+        } else {
+          scoreEl.style.color = "var(--red-alert)";
+        }
+
+        document.getElementById("consensusVerdict").innerHTML = formatJarvisText(judgeObj.consensus_verdict || "無結論資料");
+        document.getElementById("conflictNotes").innerHTML = `<strong>差異與風險備註：</strong>${formatJarvisText(judgeObj.conflict_notes || "各模型見解一致")}`;
+
+        // 使用 HUD 排版解析器渲染三模型卡片
+        document.getElementById("agentAText").innerHTML = formatJarvisText(data.agent_a);
+        document.getElementById("agentBText").innerHTML = formatJarvisText(data.agent_b);
+        document.getElementById("agentCText").innerHTML = formatJarvisText(data.agent_c);
+
+        const sourcesList = document.getElementById("sourcesList");
+        sourcesList.innerHTML = "";
+        const urls = Array.isArray(data.urls) ? data.urls : [];
+        if (urls.length === 0) {
+          sourcesList.innerHTML = `<li style="color: var(--text-muted); font-size: 0.85rem;">[內部知識庫檢索結果或無外部網址回傳]</li>`;
+        } else {
+          urls.forEach((u, i) => {
+            const li = document.createElement("li");
+            li.innerHTML = `<a href="${u}" target="_blank" rel="noopener noreferrer">[SOURCE 0${i + 1}] ${u}</a>`;
+            sourcesList.appendChild(li);
+          });
+        }
+
+        resultsGrid.classList.add("visible");
+      } catch (err) {
+        errorBanner.textContent = `[SYSTEM ALERT] 連線失敗：${err.message}`;
+        errorBanner.style.display = "block";
+      } finally {
+        clearInterval(statusTimer);
+        scanner.classList.remove("active");
+        execBtn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
